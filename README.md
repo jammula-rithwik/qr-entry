@@ -11,11 +11,18 @@ Private, single-use QR codes plus a scanner that admits each code exactly once.
 - **Online database** — point it at Postgres and several phones can scan
   different events at the same time against one shared database.
 
+**Your 200 codes are already loaded.** `seed/default.json` holds their
+SHA-256 hashes, and the app loads them into an empty database on first boot.
+The printed QR codes work immediately on a fresh deployment, and the seed
+file cannot be turned back into scannable codes.
+
 ```
 qr-entry/
   app.py             scanner server (Flask)
-  generate.py        makes the codes and the QR images
-  db.py              database + the atomic "claim" statement
+  generate.py        makes new codes and QR images
+  import_codes.py    loads already-printed codes into a database
+  db.py              database, hashing, and the atomic "claim" statement
+  seed/default.json  hashes of the 200 issued codes (safe to publish)
   templates/         scanner page
   static/            styles and camera logic
   tests/             end-to-end checks
@@ -31,13 +38,26 @@ cd C:\Users\Rithwik\Desktop\HR\qr-entry
 pip install -r requirements.txt
 ```
 
-## 2. Make the codes
+## 2. Codes
+
+The 200 codes in `output/` are the ones handed out. They are already in
+`seed/default.json`, so every deployment starts with them. Nothing else is
+needed.
+
+### Importing codes you already printed
 
 ```powershell
-python generate.py --count 200
+python import_codes.py --csv output/tokens-default-batch-....csv
 ```
 
-Options:
+This hashes each token, inserts it into the configured database, and rewrites
+`seed/default.json` so future deployments start with the same set.
+
+### Creating an additional batch (optional)
+
+```powershell
+python generate.py --count 50 --event default
+```
 
 | flag | meaning |
 | --- | --- |
@@ -117,11 +137,13 @@ One click, no local setup afterwards. The blueprint creates the web service
 3. Pick a name, type a `STAFF_PIN`, click **Apply**.
 4. Wait for the build. Open `https://<your-name>.onrender.com/healthz` until
    it returns `{"ok":true, "total":0}`.
-5. Open `https://<your-name>.onrender.com/?event=default`, enter the PIN,
-   press **Admin → Generate & download**, and you get the QR zip straight from
-   the live database. Print it, hand the codes out, done.
+5. Open `https://<your-name>.onrender.com/?event=default`, enter the PIN, and
+   the counter reads `0 / 200` — your printed codes are already loaded. Hand
+   them out and scan.
 
 That URL is permanent and already HTTPS, so phone cameras work for anyone.
+
+The app proves it loaded the codes at `/healthz`: `total` should be 200.
 
 Free-tier notes:
 
@@ -141,6 +163,9 @@ requirements are: HTTPS, a `DATABASE_URL` that persists, and `STAFF_PIN`.
 
 - Tokens are `secrets.token_urlsafe(16)` — 128 bits. Guessing one is not
   practical, and knowing one tells you nothing about the others.
+- The database stores only SHA-256 hashes of tokens, never the token itself.
+  A dumped database, a backup, or the seed file cannot be turned back into
+  working codes, while a scanned code still matches exactly.
 - The database is the only authority. A code that is not in it is invalid, so
   copies of a screenshot are useless once the original is used.
 - `UPDATE ... WHERE token = ? AND status = 'unused'` is atomic: concurrent

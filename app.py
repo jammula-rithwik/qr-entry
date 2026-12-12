@@ -157,7 +157,16 @@ def api_reset():
     return jsonify(reset=changed, stats=db.stats(event))
 
 
+# Pre-issued codes are loaded on first boot so already-printed QRs just work.
+_boot_seed = db.auto_seed()
+
+
 if __name__ == "__main__":
+    counts = db.stats(DEFAULT_EVENT)
+    if _boot_seed.get("seeded"):
+        print(f"  Loaded {_boot_seed['seeded']} pre-issued codes for '{DEFAULT_EVENT}'.")
+    print(f"  Codes ready:         {counts['total']} ({counts['used']} used)")
+
     port = int(os.environ.get("PORT", "5000"))
     print(f"\n  Scan station ready:  http://localhost:{port}")
     print(f"  Event:               {DEFAULT_EVENT}")

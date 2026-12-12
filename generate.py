@@ -56,7 +56,7 @@ def png_bytes(token: str, box_size: int = 10, border: int = 4) -> bytes:
 
 def make_codes(count: int, event: str) -> list[dict]:
     """Create `count` unique tokens with random file names, not yet saved."""
-    taken = db.existing_tokens(event)
+    taken = db.existing_hashes(event)
     tokens: list[str] = []
     seen: set[str] = set()
     # Bounded retries so a full hash space can never spin forever.
@@ -66,9 +66,10 @@ def make_codes(count: int, event: str) -> list[dict]:
         token = new_token()
         if len(token) < TOKEN_MIN_LEN:
             continue
-        if token in taken or token in seen:
+        digest = db.hash_token(token)
+        if digest in taken or digest in seen:
             continue
-        seen.add(token)
+        seen.add(digest)
         tokens.append(token)
 
     if len(tokens) < count:

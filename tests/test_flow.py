@@ -16,6 +16,7 @@ TMP = tempfile.mkdtemp(prefix="qr-entry-test-")
 os.environ["DATABASE_URL"] = "sqlite:///" + os.path.join(TMP, "test.db").replace("\\", "/")
 os.environ["DEFAULT_EVENT"] = "test-event"
 os.environ["STAFF_PIN"] = ""
+os.environ["AUTO_SEED"] = "0"
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, PROJECT_ROOT)
@@ -126,6 +127,66 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(len(items[0]["code"]), 9)
 
 
+class StorageTest(unittest.TestCase):
+    def test_database_stores_only_hashes(self):
+        from sqlalchemy import text
+
+        token = "ABCDEFGHIJKLMNOPQRSTUV"
+        db.insert_tokens(
+            [
+                {
+                    "token": token,
+                    "event": "hash-event",
+                    "batch": "b",
+                    "created_at": db.utcnow_iso(),
+                }
+            ]
+        )
+        with db.engine.connect() as conn:
+            row = conn.execute(
+                text("SELECT token_hash, ref FROM tickets WHERE event = 'hash-event'")
+            ).mappings().one()
+
+        self.assertEqual(row["token_hash"], db.hash_token(token))
+        self.assertEqual(len(row["token_hash"]), 64)
+        self.assertNotIn(token, row["token_hash"])
+        self.assertEqual(row["ref"], db.hash_token(token)[-6:])
+
+    def test_auto_seed_populates_empty_event_once(self):
+        import json as _json
+
+        hashes = [db.hash_token(f"seed-token-{i}") for i in range(3)]
+        handle, path = tempfile.mkstemp(suffix=".json")
+        os.close(handle)
+        with open(path, "w", encoding="utf-8") as fh:
+            _json.dump({"event": "seed-event", "hashes": hashes}, fh)
+
+        previous_file = os.environ.get("SEED_FILE")
+        previous_auto = os.environ.get("AUTO_SEED")
+        os.environ["SEED_FILE"] = path
+        os.environ["AUTO_SEED"] = "1"
+        try:
+            first = db.auto_seed()
+            second = db.auto_seed()
+        finally:
+            if previous_file is None:
+                os.environ.pop("SEED_FILE", None)
+            else:
+                os.environ["SEED_FILE"] = previous_file
+            os.environ["AUTO_SEED"] = previous_auto or "0"
+            os.remove(path)
+
+        self.assertEqual(first["seeded"], 3)
+        self.assertEqual(second["seeded"], 0)
+        self.assertEqual(db.stats("seed-event")["total"], 3)
+
+        client = app.test_client()
+        granted = client.post(
+            "/api/scan", json={"token": "seed-token-1", "event": "seed-event"}
+        ).get_json()
+        self.assertEqual(granted["result"], "GRANTED")
+
+
 class AdminTest(unittest.TestCase):
     def test_admin_generate_streams_zip(self):
         import io as _io
@@ -158,6 +219,11 @@ class AdminTest(unittest.TestCase):
 
 
 class PinTest(unittest.TestCase):
+    def tearDown(self):
+        import app as app_module
+
+        app_module.STAFF_PIN = ""
+
     def test_pin_required(self):
         import app as app_module
 

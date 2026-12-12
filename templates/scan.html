@@ -91,10 +91,12 @@
     <div class="modal-card">
       <h2>Admin</h2>
       <p class="muted">Event: <strong id="adminEvent">—</strong></p>
+      <p class="muted">Your issued codes are loaded already. This is only for making
+        extra ones.</p>
 
       <label class="field">
         <span>How many new codes?</span>
-        <input id="genCount" type="number" min="1" max="500" step="1" value="200">
+        <input id="genCount" type="number" min="1" max="500" step="1" value="50">
       </label>
       <button id="genBtn" class="btn primary wide" type="button">Generate &amp; download</button>
       <p class="muted">Creates single-use codes in the live database and downloads a zip
