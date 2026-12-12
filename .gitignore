@@ -1,0 +1,16 @@
+# local database
+tickets.db
+tickets.db-wal
+tickets.db-shm
+
+# generated codes and token lists — never commit these
+output/
+
+# python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# secrets
+.env

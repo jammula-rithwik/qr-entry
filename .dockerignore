@@ -1,0 +1,11 @@
+.git
+.gitignore
+__pycache__/
+*.pyc
+output/
+tickets.db
+tickets.db-wal
+tickets.db-shm
+tests/
+.env
+README.md
