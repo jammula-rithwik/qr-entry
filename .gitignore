@@ -15,5 +15,9 @@ venv/
 # local tunnel binary
 tools/
 
+# cloudflare worker deps and local state
+cloudflare/node_modules/
+cloudflare/.wrangler/
+
 # secrets
 .env

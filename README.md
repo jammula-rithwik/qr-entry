@@ -113,13 +113,14 @@ The counter (`used / total`) refreshes on every scan and every 15 seconds, so
 several phones stay in sync. **Recent** lists the latest check-ins. **Enter
 code** handles a code that will not scan and is handy for testing.
 
-**Admin** holds the two setup actions:
+**Admin** holds the setup action:
 
-- **Generate & download** — creates a fresh batch in the live database and
-  downloads a zip with the images plus the private token list. This is how you
-  make codes on a deployed server without touching a terminal.
 - **Reset all scans** — puts every used ticket in the current event back to
   unused. It asks for confirmation and is meant for before the doors open.
+
+On the Python build there is also **Generate & download**, which creates an
+extra batch in the live database. The Cloudflare build leaves it out: your
+codes already exist, and new ones are made with `generate.py`.
 
 ### A second event
 
@@ -140,33 +141,32 @@ $env:STAFF_PIN = "4821"
 python app.py
 ```
 
-## 6. Deploy a permanent URL
+## 6. A permanent link
 
-One click, no local setup afterwards. The blueprint creates the web service
-**and** its Postgres database, then asks you for a staff PIN.
+### Cloudflare Workers (free, no card, PC can be off)
 
-1. Open the deploy link for this repo on Render:
-   `https://render.com/deploy?repo=https://github.com/jammula-rithwik/qr-entry`
-2. Sign in with GitHub when asked (free account, no card).
-3. Pick a name, type a `STAFF_PIN`, click **Apply**.
-4. Wait for the build. Open `https://<your-name>.onrender.com/healthz` until
-   it returns `{"ok":true, "total":0}`.
-5. Open `https://<your-name>.onrender.com/?event=default`, enter the PIN, and
-   the counter reads `0 / 200` — your printed codes are already loaded. Hand
-   them out and scan.
+The same scanner also runs on Cloudflare's free plan, with a D1 database
+instead of SQLite. No card, no sleeping container, and a permanent
+`https://<name>.<you>.workers.dev` address.
 
-That URL is permanent and already HTTPS, so phone cameras work for anyone.
+```powershell
+cd cloudflare
+npm install
+.\deploy.ps1
+```
 
-The app proves it loaded the codes at `/healthz`: `total` should be 200.
+The script opens one browser page for you to sign in (email is enough), then
+creates the database, loads your 200 codes and prints the link.
 
-Free-tier notes:
+- 100,000 requests a day, far more than a door needs.
+- Codes are stored as hashes, exactly like the Python version.
+- Change the PIN later with `npx wrangler secret put STAFF_PIN`.
+- Re-run `.\deploy.ps1` after changing code; state survives.
 
-- The web service sleeps after ~15 minutes idle and takes up to a minute to
-  wake. Open the link a few minutes before doors open, or ping `/healthz`.
-- Render's free Postgres expires after the trial window. For a database that
-  stays forever, create one at neon.tech and set `DATABASE_URL` yourself
-  (delete the `databases:` block in `render.yaml` first), then generate codes
-  from the deployed app's **Admin** page.
+### Render (Blueprint deploys now ask for a card)
+
+`render.yaml` and the `Dockerfile` still work if you ever add payment details,
+but the Blueprint flow requires a card on file, so it is not the free path.
 
 ### Other hosts
 
