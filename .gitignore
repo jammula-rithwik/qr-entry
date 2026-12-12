@@ -12,5 +12,8 @@ __pycache__/
 .venv/
 venv/
 
+# local tunnel binary
+tools/
+
 # secrets
 .env

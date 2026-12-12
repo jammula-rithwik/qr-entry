@@ -85,6 +85,20 @@ python app.py
 Open <http://localhost:5000>. On the same network, other devices can use the
 address printed at startup (e.g. `http://10.0.0.5:5000`).
 
+### One link for any device, right now
+
+```powershell
+.\start-link.ps1
+```
+
+Starts the scanner and a public HTTPS tunnel, then prints an address like
+`https://something-words.trycloudflare.com`. Open that on any phone, tablet or
+laptop — anywhere, any network. Camera works because it is HTTPS.
+
+The catch: the link only lives while your PC is on and that window is open,
+and it changes each time you restart it. For a link that never changes, deploy
+it (section 6).
+
 > Phones only allow camera access over **HTTPS** (or `localhost`). On plain
 > `http://192.168.x.x` the camera stays blocked and the page falls back to
 > "Enter code". For a phone at the door, deploy it (step 6) or use a laptop.
