@@ -143,6 +143,21 @@ export default {
       return json({ items: (results || []).map((r) => ({ code: "..." + r.ref, used_at: r.used_at })) });
     }
 
+    if (path === "/api/export") {
+      if (!(await authorized(request, env))) return json({ error: "unauthorized" }, 401);
+      const event = pickEvent(url, null, env);
+      const { results } = await env.DB.prepare(
+        "SELECT token_hash, ref, status, used_at FROM tickets WHERE event = ? ORDER BY token_hash"
+      )
+        .bind(event)
+        .all();
+      return json({
+        event,
+        count: (results || []).length,
+        items: results || [],
+      });
+    }
+
     if (path === "/api/reset" && request.method === "POST") {
       if (!(await authorized(request, env))) return json({ error: "unauthorized" }, 401);
       const payload = await request.json().catch(() => ({}));
