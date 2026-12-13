@@ -1,0 +1,9 @@
+{
+  // live.csv is generated every few seconds; editing it would only be
+  // overwritten. The lock makes that impossible to do by accident.
+  // names.csv stays fully editable.
+  "files.readonlyInclude": {
+    "live.csv": true,
+    "roster.csv": true
+  }
+}
