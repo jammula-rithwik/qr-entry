@@ -27,3 +27,9 @@ roster.csv
 roster.csv.tmp
 scanner-link.png
 
+
+# participant data stays local
+names.csv
+live.csv
+live.csv.tmp
+
