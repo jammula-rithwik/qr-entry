@@ -1,0 +1,435 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>QR Entry — Repository Report</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm; }
+
+  :root {
+    --ink: #14181f;
+    --muted: #5c6675;
+    --line: #d8dee7;
+    --accent: #0f766e;
+    --code-bg: #f4f6f9;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    color: var(--ink);
+    font-size: 10.5pt;
+    line-height: 1.55;
+    margin: 0;
+  }
+
+  h1, h2, h3 { line-height: 1.2; margin: 0; }
+  h1 { font-size: 26pt; letter-spacing: -0.02em; }
+  h2 {
+    font-size: 15pt;
+    margin: 26px 0 10px;
+    padding-bottom: 6px;
+    border-bottom: 1.5px solid var(--line);
+    page-break-after: avoid;
+  }
+  h3 { font-size: 11.5pt; margin: 18px 0 6px; page-break-after: avoid; }
+
+  p { margin: 0 0 9px; }
+  ul, ol { margin: 0 0 10px; padding-left: 20px; }
+  li { margin-bottom: 4px; }
+
+  .cover {
+    height: 250mm;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    page-break-after: always;
+  }
+  .cover .kicker {
+    color: var(--accent);
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    font-size: 9pt;
+    text-transform: uppercase;
+  }
+  .cover h1 { margin: 14px 0 12px; }
+  .cover .sub { color: var(--muted); font-size: 12pt; max-width: 150mm; }
+  .cover .meta { border-top: 1.5px solid var(--line); padding-top: 14px; font-size: 9.5pt; color: var(--muted); }
+  .cover .meta strong { color: var(--ink); }
+
+  .lede {
+    background: #f4f8f7;
+    border-left: 4px solid var(--accent);
+    padding: 12px 16px;
+    margin: 0 0 16px;
+    font-size: 10.5pt;
+  }
+
+  table { width: 100%; border-collapse: collapse; margin: 10px 0 14px; font-size: 9.5pt; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: #f7f9fb; font-weight: 650; font-size: 9pt; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  td code, p code, li code { font-size: 9pt; }
+
+  code, pre {
+    font-family: "Cascadia Mono", Consolas, monospace;
+    background: var(--code-bg);
+    border-radius: 4px;
+  }
+  code { padding: 1px 4px; }
+  pre {
+    padding: 10px 12px;
+    overflow-x: auto;
+    border: 1px solid var(--line);
+    font-size: 8.8pt;
+    line-height: 1.45;
+    page-break-inside: avoid;
+  }
+
+  .flow {
+    font-family: "Cascadia Mono", Consolas, monospace;
+    font-size: 8.6pt;
+    background: var(--code-bg);
+    border: 1px solid var(--line);
+    padding: 12px;
+    white-space: pre;
+    page-break-inside: avoid;
+  }
+
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .card { border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; page-break-inside: avoid; }
+  .card h3 { margin-top: 0; }
+
+  .ok { color: #0a7a52; font-weight: 600; }
+  .warn { color: #a45a00; font-weight: 600; }
+
+  .small { font-size: 9pt; color: var(--muted); }
+
+  .break { page-break-before: always; }
+  .nobreak { page-break-inside: avoid; }
+</style>
+</head>
+<body>
+
+<!-- ================= COVER ================= -->
+<section class="cover">
+  <div>
+    <div class="kicker">Technical Report</div>
+    <h1>QR Entry<br>Single-use ticket scanning</h1>
+    <p class="sub">How the repository works, how the public URL stays live without a server,
+      and how ticket data moves from a printed QR code to a recorded check-in.</p>
+  </div>
+
+  <div class="meta">
+    <p><strong>Live scanner</strong><br>https://qr-entry.qr-entry.workers.dev</p>
+    <p><strong>Repository</strong><br>https://github.com/jammula-rithwik/qr-entry</p>
+    <p><strong>Codes issued</strong> 200 &nbsp;·&nbsp; <strong>Runtime</strong> Cloudflare Workers + D1
+      &nbsp;·&nbsp; <strong>Cost</strong> ₹0 (free plan, no card)</p>
+    <p><strong>Generated</strong> 13 December 2026</p>
+  </div>
+</section>
+
+<!-- ================= 1 ================= -->
+<h2>1. Executive summary</h2>
+
+<div class="lede">
+  Each participant holds a QR code that is a random 128-bit token. The server stores only the
+  SHA-256 hash of that token, plus a status. A scan is a single atomic SQL update that flips
+  <code>unused</code> to <code>used</code>. Whoever's scan changes the row gets in; every other scan
+  of the same code is told "already scanned", with the exact time of first use.
+</div>
+
+<p>Three properties make the system trustworthy:</p>
+<ul>
+  <li><strong>Unforgeable.</strong> Tokens come from the operating system CSPRNG
+    (<code>secrets.token_urlsafe(16)</code>). There is no counter, prefix, or ordering, so one code
+    reveals nothing about another.</li>
+  <li><strong>Single entry.</strong> The decision is one <code>UPDATE</code> with
+    <code>AND status = 'unused'</code> in its <code>WHERE</code> clause. Two phones scanning the same
+    code at the same instant cannot both succeed; the database serialises them.</li>
+  <li><strong>No recoverable secrets at rest.</strong> The database, its backups, and the seed file
+    hold hashes only. A leak cannot be turned back into working tickets.</li>
+</ul>
+
+<p>The same application exists twice: a Python build for a laptop, and a Cloudflare Workers build
+that runs at the edge. The production URL uses the second one, which is why no computer of yours
+needs to be switched on.</p>
+
+<!-- ================= 2 ================= -->
+<h2>2. How the URL is live</h2>
+
+<p><code>https://qr-entry.qr-entry.workers.dev</code> is not a tunnel and not a server in a rack.
+It is a JavaScript module deployed into Cloudflare's edge network, which runs in hundreds of
+locations.</p>
+
+<div class="flow">Browser ── HTTPS ──▶ Cloudflare anycast edge (nearest city)
+                              │
+                              ├─ TLS terminated with the *.workers.dev certificate
+                              ├─ V8 isolate runs cloudflare/src/index.js
+                              ├─ env.DB  ── SQL ──▶ D1 (SQLite, Cloudflare-managed)
+                              └─ env.ASSETS ─────▶ index.html, style.css, scanner.js</div>
+
+<h3>What happens on each request</h3>
+<ol>
+  <li><strong>DNS.</strong> <code>qr-entry.qr-entry.workers.dev</code> resolves to Cloudflare
+    anycast addresses, so every visitor reaches the closest data centre.</li>
+  <li><strong>TLS.</strong> Cloudflare terminates HTTPS using its wildcard certificate for
+    <code>workers.dev</code>. HTTPS is what allows a phone browser to open the camera at all.</li>
+  <li><strong>Routing.</strong> The Worker inspects the path. Exact paths
+    (<code>/api/scan</code>, <code>/api/stats</code>, <code>/api/export</code>, …) are handled by code.
+    Everything else falls through to the static asset binding, which serves the scanner page.</li>
+  <li><strong>State.</strong> The isolate is stateless and disposable. All state lives in D1, so any
+    location can answer any request, and a redeploy or crash loses nothing.</li>
+  <li><strong>Updates.</strong> <code>wrangler deploy</code> uploads a new immutable version and
+    switches traffic atomically. The database is untouched by deploys.</li>
+</ol>
+
+<p class="small">There is no "sleep" on Workers. A request either executes in milliseconds or fails;
+it never waits for a container to boot, which is the usual failure mode of free hosting at a door.</p>
+
+<h3>Why the laptop copy existed</h3>
+<p>Before the edge build, the same app ran on the laptop behind a Cloudflare quick tunnel
+(<code>*.trycloudflare.com</code>). A tunnel is only a doorway: it forwards visitors to
+<code>localhost:5000</code>, so the laptop does the work and holds the data. Laptop off, link dead.
+That build remains in the repository for local use; the public URL does not depend on it.</p>
+
+<!-- ================= 3 ================= -->
+<h2 class="break">3. Two runtimes, one behaviour</h2>
+
+<table>
+  <tr><th></th><th>Python build (local)</th><th>Cloudflare build (production)</th></tr>
+  <tr><td>Entry point</td><td><code>app.py</code> (Flask)</td><td><code>cloudflare/src/index.js</code></td></tr>
+  <tr><td>Database</td><td>SQLite <code>tickets.db</code>, or Postgres via <code>DATABASE_URL</code></td><td>D1, bound as <code>env.DB</code></td></tr>
+  <tr><td>Hosting</td><td>This machine, optionally behind a tunnel</td><td>Cloudflare edge, always on</td></tr>
+  <tr><td>Needs the laptop</td><td>Yes</td><td>No</td></tr>
+  <tr><td>Static files</td><td><code>templates/</code> + <code>static/</code></td><td><code>cloudflare/public/</code> (asset binding)</td></tr>
+  <tr><td>Used for</td><td>Local testing, offline operation</td><td>The live event</td></tr>
+</table>
+
+<p>Both implement the same four API endpoints with the same response shape, so the scanner page is
+identical. The Cloudflare build adds <code>/api/export</code> for the live roster, and omits QR
+generation, since codes already exist.</p>
+
+<!-- ================= 4 ================= -->
+<h2>4. Data model</h2>
+
+<p>One table. No personal data, no raw codes.</p>
+
+<table>
+  <tr><th>Column</th><th>Type</th><th>Meaning</th></tr>
+  <tr><td><code>token_hash</code></td><td>TEXT, primary key</td><td>SHA-256 of the token printed in the QR</td></tr>
+  <tr><td><code>ref</code></td><td>TEXT(6)</td><td>Last six characters of the hash; the short id shown in "Recent"</td></tr>
+  <tr><td><code>event</code></td><td>TEXT</td><td>Event key. A code is only valid for its own event</td></tr>
+  <tr><td><code>status</code></td><td>TEXT</td><td><code>unused</code> or <code>used</code></td></tr>
+  <tr><td><code>used_at</code></td><td>TEXT / NULL</td><td>ISO-8601 UTC timestamp of first use</td></tr>
+  <tr><td><code>created_at</code></td><td>TEXT</td><td>When the batch was issued</td></tr>
+  <tr><td><code>batch</code></td><td>TEXT</td><td>Which generation run produced the code</td></tr>
+</table>
+
+<h3>Why hashes instead of tokens</h3>
+<p>Storing the token would mean that a database dump, a backup, or a repository file is a stack of
+valid tickets. Storing the hash means the same file is useless: SHA-256 is one-way, and 128 bits of
+input entropy makes reversal or guessing infeasible. Verification still works because the scanner
+hashes whatever it reads and looks that up.</p>
+
+<h3>Where the 200 codes live</h3>
+<table>
+  <tr><th>File</th><th>Contains</th><th>Safe to publish</th></tr>
+  <tr><td><code>output/tokens-*.csv</code></td><td>Raw tokens + image names</td><td class="warn">No — private</td></tr>
+  <tr><td><code>seed/default.json</code></td><td>200 hashes</td><td class="ok">Yes</td></tr>
+  <tr><td><code>cloudflare/seed.sql</code></td><td>200 hashes as SQL</td><td class="ok">Yes</td></tr>
+  <tr><td><code>output/qr/*.png</code></td><td>The printable codes</td><td class="ok">Only to holders</td></tr>
+</table>
+
+<p>The seed is what lets a fresh deployment accept the codes already printed: on first boot the
+Python app loads it when the event is empty, and the Cloudflare database was seeded from the SQL
+equivalent.</p>
+
+<!-- ================= 5 ================= -->
+<h2 class="break">5. The scan path</h2>
+
+<div class="flow">1. Phone opens the URL
+      │  index.html + scanner.js (html5-qrcode) load over HTTPS
+      ▼
+2. Camera decodes the QR  ──▶  token string (22 chars)
+      │
+      ▼
+3. POST /api/scan   { "token": "...", "event": "default" }
+      │
+      ▼
+4. Worker: hash = SHA-256(token)
+      │
+      ▼
+5. UPDATE tickets SET status='used', used_at=now
+     WHERE token_hash = hash AND event = ? AND status = 'unused'
+      │
+      ├── 1 row changed ──▶ GRANTED            (green, 1.5 s)
+      ├── 0 rows, row exists ──▶ ALREADY_SCANNED (red, first-use time)
+      └── 0 rows, no row ──▶ INVALID            (red)
+      │
+      ▼
+6. Response also returns used/total; the page updates its counter
+   and every other open scanner catches up within 15 s</div>
+
+<p>The page pauses the camera while the result is on screen and resumes afterwards, so one held-up
+phone is not read dozens of times. A repeat of the same token within four seconds is ignored
+client-side; anything longer is answered by the database.</p>
+
+<!-- ================= 6 ================= -->
+<h2>6. Why two phones cannot both get in</h2>
+
+<p>The entire guarantee is one statement:</p>
+
+<pre>UPDATE tickets
+   SET status = 'used', used_at = ?
+ WHERE token_hash = ?
+   AND event = ?
+   AND status = 'unused'</pre>
+
+<p>SQL applies this atomically. The first transaction to reach the row changes it; the second
+matches zero rows because the status is no longer <code>unused</code>. The application then reads
+the row to distinguish "already used" from "never existed". No locks, no queues, no race window.</p>
+
+<h3>Evidence</h3>
+<table>
+  <tr><th>Test</th><th>Result</th></tr>
+  <tr><td>Eight threads scanning one code (SQLite build)</td><td class="ok">1 GRANTED, 7 ALREADY_SCANNED</td></tr>
+  <tr><td>Two simultaneous scans, deployed Worker + D1</td><td class="ok">1 GRANTED, 1 ALREADY_SCANNED</td></tr>
+  <tr><td>Same code, different event</td><td class="ok">INVALID</td></tr>
+  <tr><td>Random or edited string</td><td class="ok">INVALID</td></tr>
+  <tr><td>First-use timestamp on re-scan</td><td class="ok">Identical to the original</td></tr>
+</table>
+
+<!-- ================= 7 ================= -->
+<h2>7. Live roster (names and status)</h2>
+
+<p>Check-ins can be watched and named without touching the database directly.</p>
+
+<div class="flow">Cloudflare D1 ──▶ GET /api/export ──▶ live_roster.py
+                                             │
+                        local output/tokens-*.csv (raw tokens)
+                                             │  SHA-256 join
+                                             ▼
+                    names.csv  (you edit)   +   live.csv  (generated)</div>
+
+<ul>
+  <li><strong><code>names.csv</code></strong> — <code>no, file, code_ref, participant</code>. Yours.
+    The script only reads it, never writes it, so an open editor cannot be clobbered.</li>
+  <li><strong><code>live.csv</code></strong> — <code>no, code_ref, participant, status, used_at,
+    checked_in</code>. Regenerated every five seconds, and only when something changed, so the
+    editor reloads it quietly. It is marked read-only in <code>.vscode/settings.json</code> to
+    prevent accidental edits.</li>
+</ul>
+
+<p>The join key is the full SHA-256 of the token, so a row in the CSV is provably the same code that
+was printed, without the CSV ever containing the token itself.</p>
+
+<!-- ================= 8 ================= -->
+<h2 class="break">8. Repository map</h2>
+
+<table>
+  <tr><th>Path</th><th>Role</th></tr>
+  <tr><td><code>app.py</code></td><td>Flask server: scanner page, scan/stats/recent/reset endpoints, optional batch generation</td></tr>
+  <tr><td><code>db.py</code></td><td>Engine (SQLite or Postgres), schema, SHA-256 hashing, the atomic <code>claim()</code>, stats, reset, seed loader</td></tr>
+  <tr><td><code>generate.py</code></td><td>Token creation, QR PNG rendering, zip and printable sheet</td></tr>
+  <tr><td><code>import_codes.py</code></td><td>Existing CSV → hashes → database, plus <code>seed/default.json</code> and <code>cloudflare/seed.sql</code></td></tr>
+  <tr><td><code>live_roster.py</code></td><td>Pulls <code>/api/export</code>, merges names, writes <code>live.csv</code></td></tr>
+  <tr><td><code>templates/scan.html</code>, <code>static/</code></td><td>Scanner UI: camera, overlays, counter, modals</td></tr>
+  <tr><td><code>cloudflare/src/index.js</code></td><td>The deployed Worker: same API, plus <code>/api/export</code></td></tr>
+  <tr><td><code>cloudflare/public/</code></td><td>Static scanner page served by the asset binding</td></tr>
+  <tr><td><code>cloudflare/wrangler.jsonc</code></td><td>Worker name, asset directory, D1 binding, event variable</td></tr>
+  <tr><td><code>cloudflare/schema.sql</code>, <code>seed.sql</code></td><td>Table creation and the 200 hashed codes for D1</td></tr>
+  <tr><td><code>cloudflare/deploy.ps1</code></td><td>Login → create D1 → schema → seed → deploy → print URL</td></tr>
+  <tr><td><code>seed/default.json</code></td><td>Hashes of the issued codes, loaded by the Python build on an empty event</td></tr>
+  <tr><td><code>tests/test_flow.py</code></td><td>12 automated tests: grant, deny, forgery, isolation, race, stats, reset, PIN, hashing, seeding</td></tr>
+  <tr><td><code>start-link.ps1</code></td><td>Starts the laptop build and a public tunnel, prints the temporary URL</td></tr>
+  <tr><td><code>output/</code></td><td>200 QR PNGs, token CSV (private), zip, printable sheet</td></tr>
+  <tr><td><code>Dockerfile</code>, <code>render.yaml</code></td><td>Alternate container hosting path</td></tr>
+</table>
+
+<!-- ================= 9 ================= -->
+<h2>9. Deployment and operations</h2>
+
+<h3>Deploy or redeploy</h3>
+<pre>cd cloudflare
+npm install          # once
+.\deploy.ps1         # login, D1 create, schema, seed, deploy, print URL</pre>
+
+<p>Redeployment is atomic and does not touch data. Running it mid-event is safe.</p>
+
+<h3>Daily operations</h3>
+<table>
+  <tr><th>Task</th><th>Action</th></tr>
+  <tr><td>Start the live roster</td><td><code>python live_roster.py</code></td></tr>
+  <tr><td>Assign names</td><td>Edit <code>names.csv</code>, save</td></tr>
+  <tr><td>Reset after testing</td><td>Admin → Reset (destructive: re-opens every used code)</td></tr>
+  <tr><td>Require a staff PIN</td><td><code>npx wrangler secret put STAFF_PIN</code></td></tr>
+  <tr><td>Check health</td><td><code>/healthz</code> returns <code>{"ok":true,"total":200}</code></td></tr>
+  <tr><td>Local fallback</td><td><code>python app.py</code>, or <code>.\start-link.ps1</code> for a tunnel</td></tr>
+</table>
+
+<!-- ================= 10 ================= -->
+<h2>10. Security properties and limits</h2>
+
+<div class="grid">
+  <div class="card">
+    <h3>What is protected</h3>
+    <ul>
+      <li>128-bit random tokens; no pattern between codes</li>
+      <li>Hashes only at rest — database, backups, seed</li>
+      <li>Single-use enforced by the database, not the UI</li>
+      <li>Event isolation: a code cannot cross events</li>
+      <li>Optional staff PIN on every API call</li>
+      <li>No participant data stored in the cloud</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h3>What it does not do</h3>
+    <ul>
+      <li>No identity check — a valid code is a valid entry</li>
+      <li>Screenshots of an unused code work until it is used once</li>
+      <li>Anyone with the URL can operate the scanner unless a PIN is set</li>
+      <li>Names live only in <code>names.csv</code>, not on the door screen</li>
+      <li>Reset is irreversible by design</li>
+    </ul>
+  </div>
+</div>
+
+<p class="small">Free-tier ceilings: 100,000 Worker requests per day and 5 GB of D1 storage — orders of
+magnitude beyond a single event. No payment method is attached, so the account cannot be charged.</p>
+
+<!-- ================= 11 ================= -->
+<h2>11. Verification log</h2>
+
+<table>
+  <tr><th>Check</th><th>Where</th><th>Result</th></tr>
+  <tr><td>12 automated tests</td><td>SQLite</td><td class="ok">all passing</td></tr>
+  <tr><td>QR images decode to their tokens</td><td>20 random PNGs, OpenCV</td><td class="ok">20/20</td></tr>
+  <tr><td>Fresh database seeds 200 codes</td><td>SQLite and D1</td><td class="ok">200 unused</td></tr>
+  <tr><td>First scan / re-scan</td><td>Deployed Worker</td><td class="ok">GRANTED / ALREADY_SCANNED</td></tr>
+  <tr><td>Concurrent scans of one code</td><td>Deployed Worker</td><td class="ok">exactly one admitted</td></tr>
+  <tr><td>Seed contains no raw tokens</td><td><code>seed/default.json</code></td><td class="ok">0 found</td></tr>
+  <tr><td>Camera context</td><td>Deployed page</td><td class="ok">secure, getUserMedia available</td></tr>
+</table>
+
+<!-- ================= 12 ================= -->
+<h2>12. Known caveats and sensible next steps</h2>
+<ol>
+  <li><strong>Names are local.</strong> <code>names.csv</code> is not uploaded, so the door screen
+    shows only green or red. Adding a <code>name</code> column and an upload endpoint would let the
+    scanner greet people by name.</li>
+  <li><strong>Two databases exist.</strong> The laptop copy and the cloud copy are separate; a
+    check-in on one is invisible to the other. Use one link per event.</li>
+  <li><strong>Reset is global per event.</strong> There is no per-ticket undo. A mistaken scan can be
+    corrected by resetting, but that re-opens everyone.</li>
+  <li><strong>The seed loads only into an empty event.</strong> If the cloud database is ever
+    recreated, the same 200 codes return, all unused, with history lost.</li>
+  <li><strong>The free tier is shared.</strong> 100,000 requests a day is ample, but a determined
+    flood could exhaust it. A staff PIN is the first defence.</li>
+</ol>
+
+<p class="small" style="margin-top:26px; border-top:1px solid var(--line); padding-top:10px;">
+  QR Entry · repository report · 13 December 2026 · generated from the project source.</p>
+
+</body>
+</html>
