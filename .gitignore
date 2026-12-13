@@ -21,3 +21,9 @@ cloudflare/.wrangler/
 
 # secrets
 .env
+
+# local live view
+roster.csv
+roster.csv.tmp
+scanner-link.png
+
